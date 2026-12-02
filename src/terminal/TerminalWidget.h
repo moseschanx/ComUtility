@@ -38,6 +38,14 @@ class AnsiParser;
  *    painted right away). Scrollbar-driven repaints (follow-output and user scrolling) go
  *    through the same coalescer. Runs of ASCII cells are drawn as pre-shaped glyph runs from a
  *    per-font glyph-index cache (no text shaping per run); anything else goes through drawText.
+ *  - Icons: the prompt and file-type icons of powerlevel10k, starship, eza and the like (Nerd Fonts'
+ *    Private Use Area code points) that the terminal font has no glyph for are drawn with the
+ *    bundled icon font (iconFontFamily()). Its icons are as wide as they are tall: one followed
+ *    by a blank cell of the same background is drawn at the text's size and reaches into that
+ *    cell (prompts and eza print a space after every icon), any other is shrunk to one cell. The
+ *    prompt separators U+E0B0..E0BF are stretched to fill exactly one cell, so coloured prompt
+ *    segments join without a gap. A terminal font that has the icons itself (a Nerd Font) keeps
+ *    drawing them.
  *  - Vertical scrollbar: range 0..scrollbackSize(), value = first visible absolute line.
  *    While the view is at the bottom it follows new output; scrolling up freezes it, including
  *    while a full scrollback drops its oldest lines (the scrollbar value is shifted so the same
@@ -151,6 +159,13 @@ public:
     // ---- Appearance -----------------------------------------------------------------
     void setTerminalFont(const QFont& font);   ///< recomputes cell metrics and rows/cols
     QFont terminalFont() const;
+    /// Family of the bundled icon font (Nerd Fonts "Symbols Only",
+    /// :/fonts/SymbolsNerdFontMono-Regular.ttf), registered on first use; empty when it could not
+    /// be loaded (the icons then fall back to whatever the system offers).
+    static QString iconFontFamily();
+    /// True for the code points the bundled icon font is used for: the Private Use Areas and the
+    /// few symbols Nerd Fonts put outside them (power symbols, heart, lightning, brackets).
+    static bool isIconCodePoint(char32_t codePoint);
     void setColorPalette(const Terminal::Palette& palette);
     Terminal::Palette colorPalette() const;
     void setScrollbackMax(int lines);
@@ -325,6 +340,11 @@ private:
     bool drawAsciiRun(QPainter& painter, const QVarLengthArray<char32_t, 256>& glyphs, int fontIndex,
                       const QPointF& origin);
     void updateGlyphCache();                  ///< m_glyphCache from m_renderFonts (after updateCellMetrics)
+    void updateIconFont();                    ///< the icon fonts for the current cell (after updateGlyphCache)
+    bool usesIconFont(char32_t ch) const;     ///< an icon code point the terminal font has no glyph for
+    /// Draw the non-blank character of cell `col` of `line`, whose top is `y`, pen already set: an
+    /// icon (usesIconFont()) as the class comment says, anything else with m_renderFonts[fontIndex].
+    void drawCellChar(QPainter& painter, const Terminal::Line& line, int col, int fontIndex, int y);
     QRect cursorRect() const;                 ///< viewport rect of the cursor cell (meaningful when at bottom)
     void setSelectionRange(int anchorLine, int anchorCol, int endLine, int endCol);   ///< inclusive cells
     void selectWordAt(int absoluteLine, int col);
@@ -395,6 +415,12 @@ private:
     };
     QFont m_renderFonts[4];                   ///< regular, bold, italic, bold+italic; letter-spaced to the cell
     GlyphCache m_glyphCache[4];               ///< same order as m_renderFonts
+    QFont m_iconFont;                         ///< the bundled icon font at the text's size (icon + blank cell)
+    QFont m_iconFontNarrow;                   ///< the same font with icons one cell wide
+    QRawFont m_iconRawFont;                   ///< of m_iconFont: which code points it has
+    bool m_iconFontValid = false;
+    qreal m_iconBaseline = 12;                ///< px from the cell's top to m_iconFont's baseline
+    qreal m_iconNarrowBaseline = 12;          ///< the same for m_iconFontNarrow
     QElapsedTimer m_lastPaintEnd;             ///< since the end of the last paintEvent(); invalid before the first
     qint64 m_lastPaintMs = 0;                 ///< duration of the last paintEvent()
     bool m_paintPosted = false;               ///< performRepaint() posted an update no paintEvent() has consumed yet

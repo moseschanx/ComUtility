@@ -15,6 +15,9 @@ flashes the Node board (Rockchip RV1106 SoC + TI CC1310 RF MCU) over its USB-C c
 
 ## Features
 
+- **Prompt and file icons** - the icons of powerlevel10k, starship, `eza` and other tools that expect
+  a Nerd Font are drawn by a built-in icon font, whatever terminal font is chosen; coloured prompt
+  segments join without gaps. Nothing to install.
 - **Multi-tab sessions** - one port per tab, movable and closable, with a coloured connection
   dot (green connected, amber connecting / reconnecting, grey disconnected). Tabs from the
   previous run are reopened on start.
@@ -1072,7 +1075,8 @@ ComUtility/
 │                       data/ - known-answer vectors and sample packages (tests/data/firmware/)
 ├── packaging/windows/  Inno Setup script and licence for the installer
 ├── translations/       en_US.ts, zh_CN.ts
-├── resources/          icons, resources.qrc, resources.rc
+├── resources/          icons, fonts/ (the terminal's icon font, see its README.md), resources.qrc,
+│                       resources.rc
 └── docs/               DESIGN.md, TERMINAL_EMULATION.md, QUICKSTART.md, firmware-update/
 ```
 
@@ -1134,4 +1138,6 @@ Copyright 2026 the ComUtility author - all rights reserved. Homepage: <https://m
 
 Qt is used under the terms of the GNU LGPL v3 (<https://www.qt.io/licensing>). libssh
 (<https://www.libssh.org>) is used as a shared library under the GNU LGPL v2.1; OpenSSL
-(<https://www.openssl.org>) under the Apache License 2.0.
+(<https://www.openssl.org>) under the Apache License 2.0. The terminal's icon font is Nerd Fonts
+"Symbols Only" (<https://www.nerdfonts.com>), embedded under the MIT License
+(`resources/fonts/LICENSE-NerdFonts.txt`).

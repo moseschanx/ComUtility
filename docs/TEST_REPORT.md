@@ -448,6 +448,15 @@ is in RV1106G2_FACTS.md section 2 and in the profiles report: `su-fw status --js
 then `--partitions userdata`, then `boot` with the running build; never a loader partition until the
 MASKROM entry is known.
 
+## 19. v0.9.1 — prompt and file icons in the terminal (2026-12-02)
+
+| Check | Result |
+| --- | --- |
+| Windows MSVC Release, fresh tree, warnings as errors, `ctest -j 4` (this PC) | 33 / 33 suites passed (157 s) with the icon change; after the version change `tst_firmwarecli`, `tst_terminalwidget`, `tst_mainwindow` and `tst_dialogs` passed again |
+| New case `tst_terminalwidget::iconGlyphsUseTheBundledFont` | the embedded font loads and has U+E0A0, E0B0, E0B2, E0B4, E0B6, F015, F115, F0001 and 26A1; U+E0B0 is drawn solid over the whole height of its cell and stays out of the next one; U+F115 uses the blank cell after it, and before a red cell it leaves that cell uniformly red |
+| Rendered look (offscreen, Consolas 10 pt and 16 pt, `SU_TEST_SNAPSHOT_DIR`) | a two-line prompt with four coloured segments and a listing with folder, Python, shell, document, database, C and picture icons: every icon drawn, segments joined without a gap, letters unchanged |
+| Not checked | the installed program on screen (needs a release build installed); Linux and macOS rendering (CI runs the case there) |
+
 ## 18. v0.9.0 — renamed to ComUtility (2026-11-19)
 
 Why: Moses, 2026-11-06 and again 2026-11-19: the app is his personal tool **ComUtility**, with no

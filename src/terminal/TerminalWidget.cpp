@@ -6,6 +6,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFocusEvent>
+#include <QFontDatabase>
 #include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QGlyphRun>
@@ -15,8 +16,11 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QFontInfo>
+#include <QHash>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <QRegion>
 #include <QResizeEvent>
@@ -55,6 +59,39 @@ constexpr int kPauseBadgeMargin = 6;         ///< px from the top / right edge o
 constexpr int kPauseBadgePadX = 10;
 constexpr int kPauseBadgePadY = 4;
 constexpr int kPauseBadgeRadius = 6;
+constexpr char32_t kFirstSeparator = 0xE0B0;  ///< the prompt separators (Powerline): triangles, half circles,
+constexpr char32_t kLastSeparator = 0xE0BF;   ///< slants - each is drawn to fill exactly one cell
+constexpr int kSeparatorPixelSize = 256;      ///< the size the separators' outlines are read at
+
+/// The outline of a prompt separator of the icon font `family`, scaled so its bounding box is the
+/// unit square (the caller scales it to the cell); empty when the font has no such glyph. Kept for
+/// the life of the process: the shape does not depend on the font size. GUI thread only.
+QPainterPath separatorPath(const QString& family, char32_t ch)
+{
+    static QHash<char32_t, QPainterPath> cache;
+    const auto found = cache.constFind(ch);
+    if (found != cache.constEnd()) {
+        return found.value();
+    }
+    QPainterPath path;
+    QFont font(family);
+    font.setStyleStrategy(QFont::NoFontMerging);
+    font.setPixelSize(kSeparatorPixelSize);
+    const QRawFont raw = QRawFont::fromFont(font);
+    const QList<quint32> indexes = raw.isValid() ? raw.glyphIndexesForString(QString::fromUcs4(&ch, 1)) : QList<quint32>();
+    if (indexes.size() == 1 && indexes.constFirst() != 0) {
+        const QPainterPath outline = raw.pathForGlyph(indexes.constFirst());
+        const QRectF box = outline.boundingRect();
+        if (box.width() > 0 && box.height() > 0) {
+            QTransform unit;
+            unit.scale(1.0 / box.width(), 1.0 / box.height());
+            unit.translate(-box.x(), -box.y());
+            path = unit.map(outline);
+        }
+    }
+    cache.insert(ch, path);
+    return path;
+}
 
 /// ESC followed by `tail` (avoids "\x1b" hex-escape pitfalls with following hex digits).
 QByteArray esc(const char* tail)
@@ -1177,14 +1214,11 @@ void TerminalWidget::paintRun(QPainter& painter, const Terminal::Line& line, int
                 painter.drawText(QPointF(rect.x(), baseline), QString::fromUcs4(glyphs.constData(), glyphs.size()));
             }
         } else {
-            // Glyphs from fallback fonts do not share the cell advance: place each one.
-            painter.setFont(m_renderFonts[fontIndex]);
-            qreal x = rect.x();
-            for (const char32_t ch : glyphs) {
-                if (ch != U' ') {
-                    painter.drawText(QPointF(x, baseline), QString::fromUcs4(&ch, 1));
+            // Glyphs from fallback fonts and icons do not share the cell advance: place each one.
+            for (int i = 0; i < glyphs.size(); ++i) {
+                if (glyphs.at(i) != U' ') {
+                    drawCellChar(painter, line, from + i, fontIndex, y);
                 }
-                x += m_cellWidth;
             }
         }
     }
@@ -1196,6 +1230,78 @@ void TerminalWidget::paintRun(QPainter& painter, const Terminal::Line& line, int
         const int sy = qMax(y, y + m_cellAscent - m_strikePos);
         painter.drawLine(rect.left(), sy, rect.right(), sy);
     }
+}
+
+void TerminalWidget::drawCellChar(QPainter& painter, const Terminal::Line& line, int col, int fontIndex, int y)
+{
+    const Terminal::Cell& cell = line.cells.at(col);
+    const char32_t ch = cell.ch;
+    const qreal x = col * m_cellWidth;
+    if (!usesIconFont(ch)) {
+        painter.setFont(m_renderFonts[fontIndex]);
+        painter.drawText(QPointF(x, y + m_cellAscent), QString::fromUcs4(&ch, 1));
+        return;
+    }
+    if (ch >= kFirstSeparator && ch <= kLastSeparator) {
+        const QPainterPath path = separatorPath(m_iconFont.family(), ch);
+        if (!path.isEmpty()) {
+            painter.save();
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.translate(x, y);
+            painter.scale(m_cellWidth, m_cellHeight);
+            painter.fillPath(path, painter.pen().color());
+            painter.restore();
+            return;
+        }
+    }
+    // An icon is a square as tall as the text. With a blank cell of the same background after it
+    // (what prompts and eza print) it is drawn in full and reaches into that cell; otherwise it is
+    // shrunk to its own cell, so it never covers a neighbour or gets cut by the next background.
+    bool roomAfter = false;
+    if (col + 1 < line.cells.size() && col + 1 < m_screen->cols()) {
+        const Terminal::Cell& next = line.cells.at(col + 1);
+        roomAfter = (next.ch == 0 || next.ch == U' ') && next.attr.bg == cell.attr.bg &&
+                    next.attr.has(Terminal::Inverse) == cell.attr.has(Terminal::Inverse);
+    }
+    painter.setFont(roomAfter ? m_iconFont : m_iconFontNarrow);
+    painter.drawText(QPointF(x, y + (roomAfter ? m_iconBaseline : m_iconNarrowBaseline)), QString::fromUcs4(&ch, 1));
+}
+
+bool TerminalWidget::usesIconFont(char32_t ch) const
+{
+    if (!m_iconFontValid || !isIconCodePoint(ch)) {
+        return false;
+    }
+    // A terminal font that has the glyph itself (a Nerd Font) draws it, matched to its own letters.
+    const QRawFont& own = m_glyphCache[0].rawFont;
+    if (own.isValid() && own.supportsCharacter(static_cast<uint>(ch))) {
+        return false;
+    }
+    return m_iconRawFont.supportsCharacter(static_cast<uint>(ch));
+}
+
+bool TerminalWidget::isIconCodePoint(char32_t codePoint)
+{
+    // The ranges Nerd Fonts 3 fill (the same list desk's terminal page gives its icon font).
+    return (codePoint >= 0xE000 && codePoint <= 0xF8FF) || (codePoint >= 0xF0000 && codePoint <= 0xFFFFD) ||
+           (codePoint >= 0x23FB && codePoint <= 0x23FE) || codePoint == 0x2665 || codePoint == 0x26A1 ||
+           (codePoint >= 0x276C && codePoint <= 0x2771) || codePoint == 0x2B58;
+}
+
+QString TerminalWidget::iconFontFamily()
+{
+    // Registered once per process; the resource is part of every executable that links the widget
+    // (resources/resources.qrc).
+    static const QString family = [] {
+        const int id = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/SymbolsNerdFontMono-Regular.ttf"));
+        const QStringList families = id >= 0 ? QFontDatabase::applicationFontFamilies(id) : QStringList();
+        if (families.isEmpty()) {
+            qCWarning(lcUi) << "terminal icon font not loaded: prompt and file-type icons need a Nerd Font";
+            return QString();
+        }
+        return families.constFirst();
+    }();
+    return family;
 }
 
 bool TerminalWidget::drawAsciiRun(QPainter& painter, const QVarLengthArray<char32_t, 256>& glyphs, int fontIndex,
@@ -1263,9 +1369,8 @@ void TerminalWidget::paintCursor(QPainter& painter)
         return;
     }
     const int fontIndex = (cell.attr.has(Terminal::Bold) ? 1 : 0) | (cell.attr.has(Terminal::Italic) ? 2 : 0);
-    painter.setFont(m_renderFonts[fontIndex]);
     painter.setPen(m_palette.cursorText.isValid() ? m_palette.cursorText : m_palette.background);
-    painter.drawText(QPointF(rect.x(), rect.y() + m_cellAscent), QString::fromUcs4(&cell.ch, 1));
+    drawCellChar(painter, line, cur.col, fontIndex, rect.y());
 }
 
 QColor TerminalWidget::currentBackground() const
@@ -1469,6 +1574,31 @@ void TerminalWidget::updateGlyphCache()
         }
         cache.valid = true;
     }
+    updateIconFont();
+}
+
+void TerminalWidget::updateIconFont()
+{
+    m_iconFontValid = false;
+    const QString family = iconFontFamily();
+    if (family.isEmpty()) {
+        return;
+    }
+    // The icon font's glyphs are squares of one em. Full size: the text's em, at most two cells
+    // wide and one cell tall. Narrow: one cell wide. Both centred vertically in the cell.
+    const int textPixels = QFontInfo(QFont(m_font, viewport())).pixelSize();
+    auto sized = [this, &family](int pixelSize, qreal& baseline) {
+        QFont font(family);
+        font.setStyleStrategy(QFont::NoFontMerging);
+        font.setPixelSize(qMax(1, pixelSize));
+        const QFontMetricsF fm(font, viewport());
+        baseline = (m_cellHeight - (fm.ascent() + fm.descent())) / 2.0 + fm.ascent();
+        return font;
+    };
+    m_iconFont = sized(qMin(textPixels, qMin(2 * m_cellWidth, m_cellHeight)), m_iconBaseline);
+    m_iconFontNarrow = sized(qMin(m_cellWidth, m_cellHeight), m_iconNarrowBaseline);
+    m_iconRawFont = QRawFont::fromFont(m_iconFont);
+    m_iconFontValid = m_iconRawFont.isValid();
 }
 
 void TerminalWidget::updateGridSize()

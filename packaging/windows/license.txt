@@ -6,3 +6,6 @@ ComUtility is a personal tool. It may not be redistributed without permission.
 The application is built with the Qt framework (https://www.qt.io), used under the
 terms of the GNU Lesser General Public License version 3. The Qt libraries are shipped
 as separate dynamic-link libraries so they can be replaced by the user.
+
+The terminal's icon font is Nerd Fonts "Symbols Only" (https://www.nerdfonts.com),
+Copyright (c) 2014 Ryan L McIntyre, used under the MIT License.

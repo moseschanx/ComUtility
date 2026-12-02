@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Oldest macOS the build runs on")
 
 project(ComUtility
-    VERSION 0.9.0
+    VERSION 0.9.1
     DESCRIPTION "ComUtility - a serial-port terminal for Rockchip Linux boards and MCU shells"
     HOMEPAGE_URL "https://moses-ai.us"
     LANGUAGES CXX)

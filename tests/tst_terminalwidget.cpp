@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QRawFont>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSettings>
@@ -350,6 +351,7 @@ private slots:
     void findPreviousAndCaseSensitivity();
     void paintingProducesNonUniformImage();
     void paintWideCharsAndAllAttributes();
+    void iconGlyphsUseTheBundledFont();
     void colorPaletteAppliesToPainting();
     void cursorBlockWhenConnectedHollowWhenNot();
     void selectionIsPainted();
@@ -2723,6 +2725,108 @@ void Tst_terminalwidget::colouredBootLog()
     QTest::qWait(40);
     const QImage image = m_term->viewport()->grab().toImage();
     QVERIFY(!isUniform(image, m_term->colorPalette().background));
+}
+
+void Tst_terminalwidget::iconGlyphsUseTheBundledFont()
+{
+    auto utf8 = [](char32_t cp) { return QString::fromUcs4(&cp, 1).toUtf8(); };
+
+    // The icon font is in the resources and has the icons that prompts and eza print.
+    const QString family = TerminalWidget::iconFontFamily();
+    QVERIFY2(!family.isEmpty(), "the bundled icon font did not load");
+    const QRawFont iconFont = QRawFont::fromFont(QFont(family));
+    QVERIFY(iconFont.isValid());
+    const char32_t icons[] = {0xE0A0, 0xE0B0, 0xE0B2, 0xE0B4, 0xE0B6, 0xF015, 0xF115, 0xF0001, 0x26A1};
+    for (const char32_t cp : icons) {
+        QVERIFY2(TerminalWidget::isIconCodePoint(cp), qPrintable(QString::number(cp, 16)));
+        QVERIFY2(iconFont.supportsCharacter(static_cast<uint>(cp)), qPrintable(QString::number(cp, 16)));
+    }
+    const char32_t notIcons[] = {U'A', 0x2500, 0x2714, 0x4E2D, 0x1F600};
+    for (const char32_t cp : notIcons) {
+        QVERIFY2(!TerminalWidget::isIconCodePoint(cp), qPrintable(QString::number(cp, 16)));
+    }
+
+    // U+E0B0, the prompt's solid separator: a triangle pointing right, stretched to its cell. Drawn
+    // in cell (0, 0) it is solid at the left, empty in the right corners, as tall as the cell, and
+    // stays out of the next cell. (A missing-glyph box is hollow.)
+    m_term->feedData(esc("[?25l") + utf8(0xE0B0));
+    QTest::qWait(40);
+    const QImage image = m_term->viewport()->grab().toImage();
+    QCOMPARE(image.devicePixelRatio(), 1.0);
+    const QRgb background = m_term->colorPalette().background.rgb() | 0xFF000000u;
+    auto isInk = [&image, background](int x, int y) { return (image.pixel(x, y) | 0xFF000000u) != background; };
+    int top = m_cellH;
+    int bottom = -1;
+    for (int y = 0; y < m_cellH; ++y) {
+        for (int x = 0; x < m_cellW; ++x) {
+            if (isInk(x, y)) {
+                top = qMin(top, y);
+                bottom = qMax(bottom, y);
+            }
+        }
+    }
+    QVERIFY2(bottom >= top, "nothing was drawn in the icon's cell");
+    QVERIFY2(top == 0 && bottom == m_cellH - 1,
+             qPrintable(QStringLiteral("separator rows %1..%2 of a %3 px cell").arg(top).arg(bottom).arg(m_cellH)));
+    QVERIFY(isInk(m_cellW / 4, m_cellH / 2));
+    QVERIFY(!isInk((3 * m_cellW) / 4, top + (bottom - top) / 8));
+    QVERIFY(!isInk((3 * m_cellW) / 4, bottom - (bottom - top) / 8));
+    QVERIFY(isUniform(image.copy(m_cellW, 0, 4 * m_cellW, m_cellH), m_term->colorPalette().background));
+
+    // An icon (U+F115, a folder: as wide as it is tall) with a blank cell after it is drawn at the
+    // text's size and reaches into that cell; the same icon before a cell of another background is
+    // shrunk to its own cell, and that cell keeps its background everywhere.
+    m_term->feedData("\r\n" + utf8(0xF115) + " x\r\n" + utf8(0xF115) + esc("[41m") + " " + esc("[0m"));
+    QTest::qWait(40);
+    const QImage iconRows = m_term->viewport()->grab().toImage();
+    auto inkIn = [&iconRows, background](const QRect& area) {
+        for (int y = area.top(); y <= area.bottom(); ++y) {
+            for (int x = area.left(); x <= area.right(); ++x) {
+                if ((iconRows.pixel(x, y) | 0xFF000000u) != background) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    QVERIFY(inkIn(QRect(0, m_cellH, m_cellW, m_cellH)));
+    QVERIFY2(inkIn(QRect(m_cellW, m_cellH, m_cellW, m_cellH)), "the icon did not use the blank cell after it");
+    QVERIFY(inkIn(QRect(0, 2 * m_cellH, m_cellW, m_cellH)));
+    const QImage redCell = iconRows.copy(m_cellW, 2 * m_cellH, m_cellW, m_cellH);
+    QVERIFY2(isUniform(redCell, QColor(redCell.pixel(0, 0))), "the icon was drawn over the next cell's background");
+    QVERIFY((redCell.pixel(0, 0) | 0xFF000000u) != background);
+
+    // For a look at the result: SU_TEST_SNAPSHOT_DIR=<folder> writes a prompt and a file listing
+    // with icons there as PNG files (3x enlarged), at the default size and at 16 pt.
+    const QString snapshotDir = qEnvironmentVariable("SU_TEST_SNAPSHOT_DIR");
+    if (!snapshotDir.isEmpty()) {
+        const QByteArray scene =
+            esc("[2J") + esc("[H") + QStringLiteral("\u256D\u2500").toUtf8() + esc("[44;30m") + " " + utf8(0xF015) + " ~/rk " +
+            esc("[0;34;43m") + utf8(0xE0B0) + esc("[30m") + " " + utf8(0xE0A0) + " main " + esc("[0;33m") + utf8(0xE0B0) +
+            esc("[0m") + "      " + esc("[32m") + utf8(0xE0B6) + esc("[42;30m") + utf8(0xF00C) + " moses@rk-dev " + esc("[0;32;100m") +
+            utf8(0xE0B2) + esc("[100;37m") + " " + utf8(0xF017) + " 22:51:52 " + esc("[0;90m") + utf8(0xE0B4) + esc("[0m") +
+            "\r\n" + QStringLiteral("\u2570\u2500 ").toUtf8() + "ls\r\n" + esc("[1;34m") + utf8(0xF115) + " Desktop    " + utf8(0xF115) +
+            " Downloads  " + utf8(0xF115) + " rk       " + esc("[0m") + utf8(0xE73C) + " build.py  " + utf8(0xF489) +
+            " flash.sh  " + utf8(0xF0219) + " notes.md  " + utf8(0xF1C0) + " fw.db\r\n" + esc("[1;34m") + utf8(0xF115) +
+            " Documents  " + utf8(0xF115) + " Music      " + utf8(0xF115) + " snap     " + esc("[0m") + utf8(0xE61E) +
+            " main.c    " + utf8(0xF1C5) + " board.png " + utf8(0x26A1) + " " + utf8(0x2665) + " " + utf8(0x23FB) + " MMMM mmmm 0O\r\n";
+        m_term->feedData(scene);
+        QTest::qWait(40);
+        auto save = [this, &snapshotDir](const QString& name) {
+            const QFontMetricsF fm(m_term->terminalFont(), m_term->viewport());
+            const QImage full = m_term->viewport()->grab().toImage();
+            const QImage shot = full.copy(0, 0, qMin(full.width(), 84 * qCeil(fm.horizontalAdvance(QLatin1Char('M')))),
+                                          5 * qCeil(fm.lineSpacing()));
+            QVERIFY(shot.scaled(shot.width() * 3, shot.height() * 3).save(QDir(snapshotDir).filePath(name)));
+        };
+        save(QStringLiteral("terminal-icons-default.png"));
+        QFont big = m_term->terminalFont();
+        big.setPointSize(16);
+        m_term->resize(1600, 480);
+        m_term->setTerminalFont(big);
+        QTest::qWait(40);
+        save(QStringLiteral("terminal-icons-16pt.png"));
+    }
 }
 
 void Tst_terminalwidget::burstFillsScrollback()
