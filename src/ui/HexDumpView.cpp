@@ -17,7 +17,7 @@
 namespace {
 
 constexpr int kDefaultFontPointSize = 10;
-const QColor kBackground(0x1E, 0x1E, 0x1E);   ///< matches the "dark" terminal theme
+const QColor kBackground(0x0C, 0x0C, 0x0C);   ///< matches the "dark" terminal theme
 const QColor kForeground(0xD4, 0xD4, 0xD4);
 const QColor kHeaderColor(0x80, 0x80, 0x80);
 const QColor kRxColor(0x4E, 0xC9, 0xB0);
@@ -52,11 +52,7 @@ HexDumpView::HexDumpView(QWidget* parent)
     mono.setFixedPitch(true);
     setFont(mono);
 
-    QPalette pal = palette();
-    pal.setColor(QPalette::Base, kBackground);
-    pal.setColor(QPalette::Window, kBackground);
-    pal.setColor(QPalette::Text, kForeground);
-    setPalette(pal);
+    setColors(kBackground, kForeground);
     viewport()->setAutoFillBackground(true);
 
     m_headerFormat.setForeground(kHeaderColor);
@@ -67,6 +63,15 @@ HexDumpView::HexDumpView(QWidget* parent)
 int HexDumpView::bytesPerLine() const
 {
     return m_bytesPerLine;
+}
+
+void HexDumpView::setColors(const QColor& background, const QColor& foreground)
+{
+    QPalette pal = palette();
+    pal.setColor(QPalette::Base, background);
+    pal.setColor(QPalette::Window, background);
+    pal.setColor(QPalette::Text, foreground);
+    setPalette(pal);
 }
 
 void HexDumpView::setBytesPerLine(int n)

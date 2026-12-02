@@ -42,6 +42,7 @@
 #include "core/HexUtils.h"
 #include "terminal/AnsiParser.h"
 #include "terminal/TerminalScreen.h"
+#include "terminal/TerminalTheme.h"
 #include "terminal/TerminalWidget.h"
 #include "ui/HexDumpView.h"
 
@@ -3428,6 +3429,7 @@ void Tst_terminalwidget::colorPaletteAppliesToPainting()
 {
     Terminal::Palette palette = m_term->colorPalette();
     QCOMPARE(palette.name, QStringLiteral("dark")); // built-in default until SessionWidget applies the theme
+    QCOMPARE(palette.background, TerminalTheme::palette(QStringLiteral("auto")).background);   // "auto" alone is dark
     palette.name = QStringLiteral("test");
     palette.background = QColor(0x10, 0x20, 0x30);
     palette.foreground = QColor(0xF0, 0xE0, 0xD0);

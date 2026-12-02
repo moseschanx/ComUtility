@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Oldest macOS the build runs on")
 
 project(ComUtility
-    VERSION 0.9.1
+    VERSION 0.9.2
     DESCRIPTION "ComUtility - a serial-port terminal for Rockchip Linux boards and MCU shells"
     HOMEPAGE_URL "https://moses-ai.us"
     LANGUAGES CXX)
@@ -315,6 +315,10 @@ set(SU_APP_LIB_SOURCES
     src/ui/CommandInput.cpp
     src/ui/QuickCommandBar.h
     src/ui/QuickCommandBar.cpp
+    src/ui/GlyphIcon.h
+    src/ui/GlyphIcon.cpp
+    src/ui/Appearance.h
+    src/ui/Appearance.cpp
     src/ui/SystemLogViewer.h
     src/ui/SystemLogViewer.cpp
     src/ui/HexDumpView.h
@@ -354,7 +358,15 @@ set(SU_APP_LIB_SOURCES
     src/dialogs/SendFileDialog.ui
 )
 
+if(APPLE)
+    # ui/Appearance: the title bar in the window colour needs AppKit (Objective-C++).
+    enable_language(OBJCXX)
+    list(APPEND SU_APP_LIB_SOURCES src/ui/Appearance_mac.mm)
+endif()
 qt_add_library(su_app STATIC ${SU_APP_LIB_SOURCES})
+if(APPLE)
+    target_link_libraries(su_app PUBLIC "-framework AppKit")
+endif()
 # Qt6::Svg: the SVG icon engine (iconengines/qsvgicon) is deployed by windeployqt / the Linux
 # tarball only when the module is linked, and :/icons/ssh.svg needs it to render.
 target_link_libraries(su_app PUBLIC su_core Qt6::Widgets Qt6::Svg)

@@ -4,6 +4,7 @@
 
 namespace {
 
+const char* const kThemeAuto = "auto";
 const char* const kThemeDark = "dark";
 const char* const kThemeLight = "light";
 const char* const kThemeSolarizedDark = "solarized-dark";
@@ -65,12 +66,15 @@ QColor Palette::resolve(const Color& color, bool isForeground, bool bold) const
 
 QStringList TerminalTheme::names()
 {
-    return {QLatin1StringView(kThemeDark), QLatin1StringView(kThemeLight), QLatin1StringView(kThemeSolarizedDark),
-            QLatin1StringView(kThemeMatrix)};
+    return {QLatin1StringView(kThemeAuto), QLatin1StringView(kThemeDark), QLatin1StringView(kThemeLight),
+            QLatin1StringView(kThemeSolarizedDark), QLatin1StringView(kThemeMatrix)};
 }
 
 QString TerminalTheme::displayName(const QString& name)
 {
+    if (name == QLatin1StringView(kThemeAuto)) {
+        return QCoreApplication::translate("TerminalTheme", "Follow appearance");
+    }
     if (name == QLatin1StringView(kThemeDark)) {
         return QCoreApplication::translate("TerminalTheme", "Dark");
     }
@@ -110,9 +114,9 @@ Terminal::Palette TerminalTheme::dark()
     };
     setAnsi(p, colors);
     p.foreground = QColor(0xD4, 0xD4, 0xD4);
-    p.background = QColor(0x1E, 0x1E, 0x1E);
+    p.background = QColor(0x0C, 0x0C, 0x0C);
     p.cursor = QColor(0xAE, 0xAF, 0xAD);
-    p.cursorText = QColor(0x1E, 0x1E, 0x1E);
+    p.cursorText = QColor(0x0C, 0x0C, 0x0C);
     p.selection = QColor(0x26, 0x4F, 0x78, 0xC0);
     p.selectionText = QColor(0xFF, 0xFF, 0xFF);
     return p;

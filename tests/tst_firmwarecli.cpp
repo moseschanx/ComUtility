@@ -607,7 +607,7 @@ void Tst_firmwarecli::versionText()
     QCOMPARE(version.code, 0);
     QCOMPARE(version.out, FirmwareCli::versionText() + QLatin1Char('\n'));
     QVERIFY(version.out.startsWith(QStringLiteral("su-fw " APP_VERSION " (ComUtility, ")));
-    QCOMPARE(QStringLiteral(APP_VERSION), QStringLiteral("0.9.1"));
+    QCOMPARE(QStringLiteral(APP_VERSION), QStringLiteral("0.9.2"));
 }
 
 void Tst_firmwarecli::usageErrorsGoToStderr()

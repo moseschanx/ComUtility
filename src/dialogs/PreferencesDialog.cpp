@@ -1,4 +1,6 @@
 #include "dialogs/PreferencesDialog.h"
+
+#include "ui/Appearance.h"
 #include "ui_PreferencesDialog.h"
 
 #include <QAbstractButton>
@@ -274,6 +276,17 @@ PreferencesDialog::~PreferencesDialog()
 void PreferencesDialog::setupPages()
 {
     // ---- Terminal -------------------------------------------------------------------
+    m_appearanceCombo = new QComboBox(this);
+    m_appearanceCombo->setObjectName(QStringLiteral("appearanceCombo"));
+    const QStringList appearances = Appearance::names();
+    for (const QString& name : appearances) {
+        m_appearanceCombo->addItem(Appearance::displayName(name), name);
+    }
+    m_appearanceCombo->setToolTip(tr("The colours of the whole window: dark, light, or the operating system's setting."));
+    ui->terminalForm->insertRow(1, tr("Appearance:"), m_appearanceCombo);
+    QWidget::setTabOrder(ui->fontButton, m_appearanceCombo);
+    QWidget::setTabOrder(m_appearanceCombo, ui->themeCombo);
+
     ui->themeCombo->clear();
     const QStringList themes = TerminalTheme::names();
     for (const QString& name : themes) {
@@ -408,6 +421,7 @@ void PreferencesDialog::loadFromSettings()
     // Terminal
     m_font = settings.terminalFont();
     updateFontPreview();
+    selectByData(m_appearanceCombo, settings.appearance());
     selectOrInsert(ui->themeCombo, TerminalTheme::displayName(settings.themeName()), settings.themeName());
     ui->scrollbackSpin->setValue(settings.scrollbackLines());
     ui->cursorBlinkCheck->setChecked(settings.cursorBlink());
@@ -475,6 +489,7 @@ void PreferencesDialog::saveToSettings()
 
     // Terminal
     settings.setTerminalFont(m_font);
+    settings.setAppearance(m_appearanceCombo->currentData().toString());
     settings.setThemeName(ui->themeCombo->currentData().toString());
     settings.setScrollbackLines(ui->scrollbackSpin->value());
     settings.setCursorBlink(ui->cursorBlinkCheck->isChecked());
@@ -668,7 +683,8 @@ void PreferencesDialog::onRestoreDefaults()
     case PageTerminal:
         m_font = AppSettings::defaultTerminalFont();
         updateFontPreview();
-        selectByData(ui->themeCombo, QStringLiteral("dark"));
+        selectByData(m_appearanceCombo, QStringLiteral("dark"));
+        selectByData(ui->themeCombo, QStringLiteral("auto"));
         ui->scrollbackSpin->setValue(10000);
         ui->cursorBlinkCheck->setChecked(true);
         ui->bellCheck->setChecked(true);

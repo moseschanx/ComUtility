@@ -19,6 +19,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QIcon>
+#include <QImage>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -26,12 +28,16 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProcess>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyle>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -57,6 +63,8 @@
 #include "terminal/TerminalWidget.h"
 #include "ui/CommandInput.h"
 #include "ui/FirmwareTab.h"
+#include "ui/Appearance.h"
+#include "ui/GlyphIcon.h"
 #include "ui/HexDumpView.h"
 #include "ui/MainWindow.h"
 #include "ui/QuickCommandBar.h"
@@ -334,6 +342,7 @@ private slots:
 
     // ---- Construction / actions -----------------------------------------------------
     void constructsAndShows();
+    void glyphToolbarIcons();
     void actionsExistWithShortcuts();
     void noBareCtrlLetterShortcuts();
     void triggerEveryActionDisconnected();
@@ -430,6 +439,10 @@ private slots:
     void sysLogLevelFilterHidesDebug();
     void sysLogMaxLinesTrimming();
     void sysLogClearAndCopyAll();
+
+    // ---- Appearance (last: they switch the style and the palette of the process) ------
+    void appearanceSwitch();
+    void lookSnapshot();
 
 private:
     bool showAndActivate(MainWindow& w);
@@ -588,6 +601,44 @@ void Tst_mainwindow::constructsAndShows()
     QVERIFY(dock->isHidden());
     QVERIFY(child<SystemLogViewer>(&w, "systemLogViewer") != nullptr);
     QCOMPARE(SystemLogViewer::instance(), child<SystemLogViewer>(&w, "systemLogViewer"));
+}
+
+void Tst_mainwindow::glyphToolbarIcons()
+{
+    auto hasInk = [](const QIcon& icon, QIcon::Mode mode) {
+        const QImage image = icon.pixmap(QSize(32, 32), mode).toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (qAlpha(image.pixel(x, y)) > 128) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    // An icon of the embedded icon font is drawn from the glyph; a code point the font lacks gives none.
+    const QIcon plug = GlyphIcon::make(0xF06A5);
+    QVERIFY(!plug.isNull());
+    QVERIFY(hasInk(plug, QIcon::Normal));
+    QVERIFY(hasInk(plug, QIcon::Disabled));
+    QCOMPARE(plug.pixmap(QSize(48, 48)).size(), QSize(48, 48));
+    QVERIFY(GlyphIcon::make(U'A').isNull());
+
+    // The toolbar's icons are these, on every platform.
+    {
+        MainWindow w;
+        auto* toolbar = child<QToolBar>(&w, "mainToolBar");
+        QVERIFY(toolbar);
+        int icons = 0;
+        for (QAction* toolbarAction : toolbar->actions()) {
+            if (toolbarAction->isSeparator()) {
+                continue;
+            }
+            QVERIFY2(hasInk(toolbarAction->icon(), QIcon::Normal), qPrintable(toolbarAction->objectName()));
+            ++icons;
+        }
+        QCOMPARE(icons, 14);
+    }
 }
 
 void Tst_mainwindow::actionsExistWithShortcuts()
@@ -3206,6 +3257,143 @@ void Tst_mainwindow::sysLogClearAndCopyAll()
 
     viewer.clearLogs();
     QVERIFY(viewerText(viewer).isEmpty());
+}
+
+// =======================================================================================
+// Appearance (dark / light / the system's)
+// =======================================================================================
+
+void Tst_mainwindow::appearanceSwitch()
+{
+    QCOMPARE(Appearance::names(), QStringList({QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("system")}));
+    auto inkLightness = [](const QIcon& icon) {
+        const QImage image = icon.pixmap(QSize(32, 32)).toImage();
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (qAlpha(image.pixel(x, y)) > 240) {
+                    return QColor(image.pixel(x, y)).lightness();
+                }
+            }
+        }
+        return -1;
+    };
+
+    MainWindow w;
+    SessionWidget* session = w.currentSession();
+    QVERIFY(session);
+    QCOMPARE(AppSettings::instance().themeName(), QStringLiteral("auto"));
+    auto* toolbar = child<QToolBar>(&w, "mainToolBar");
+    QVERIFY(toolbar);
+    const QIcon toolbarIcon = toolbar->actions().constFirst()->icon();
+
+    QSignalSpy changed(Appearance::notifier(), &Appearance::Notifier::changed);
+    Appearance::apply(QStringLiteral("light"));
+    QVERIFY(!Appearance::isDark());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(QApplication::style()->name().toLower(), QStringLiteral("fusion"));
+    QCOMPARE(QApplication::palette().color(QPalette::Window), Appearance::palette(false).color(QPalette::Window));
+    QVERIFY(QApplication::palette().color(QPalette::Window).lightness() > 220);
+    QVERIFY(QApplication::palette().color(QPalette::WindowText).lightness() < 60);
+    // Every widget takes the palette with the next pass of the event loop, hidden tabs too.
+    SessionWidget* second = w.newSession();   // the first tab is hidden now
+    QVERIFY(second);
+    QCoreApplication::processEvents();
+    QCOMPARE(w.palette().color(QPalette::Window), Appearance::palette(false).color(QPalette::Window));
+    QCOMPARE(session->palette().color(QPalette::Window), Appearance::palette(false).color(QPalette::Window));
+    QCOMPARE(second->terminal()->colorPalette().name, QStringLiteral("light"));
+    QCOMPARE(Appearance::terminalTheme(QStringLiteral("auto")), QStringLiteral("light"));
+    QCOMPARE(Appearance::terminalTheme(QStringLiteral("matrix")), QStringLiteral("matrix"));
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("light"));   // "auto" followed
+    QCOMPARE(session->hexView()->palette().color(QPalette::Base), session->terminal()->colorPalette().background);
+    QVERIFY(inkLightness(toolbarIcon) >= 0);
+    QVERIFY(inkLightness(toolbarIcon) < 80);   // dark icons on the light toolbar
+
+    Appearance::apply(QStringLiteral("light"));   // again: nothing changes
+    QCOMPARE(changed.count(), 1);
+
+    Appearance::apply(QStringLiteral("dark"));
+    QVERIFY(Appearance::isDark());
+    QCOMPARE(changed.count(), 2);
+    QCoreApplication::processEvents();
+    QCOMPARE(session->palette().color(QPalette::Window), Appearance::palette(true).color(QPalette::Window));
+    QVERIFY(QApplication::palette().color(QPalette::Window).lightness() < 30);    // near black, not grey
+    QVERIFY(QApplication::palette().color(QPalette::WindowText).lightness() > 200);
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("dark"));
+    QCOMPARE(session->terminal()->colorPalette().background, QColor(0x0C, 0x0C, 0x0C));
+    QCOMPARE(session->hexView()->palette().color(QPalette::Base), QColor(0x0C, 0x0C, 0x0C));
+    QVERIFY(inkLightness(toolbarIcon) > 180);   // light icons on the dark toolbar
+
+    // A terminal theme chosen by name stays in both appearances.
+    AppSettings::instance().setThemeName(QStringLiteral("matrix"));
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("matrix"));
+    Appearance::apply(QStringLiteral("light"));
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("matrix"));
+    AppSettings::instance().setThemeName(QStringLiteral("auto"));
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("light"));
+
+    // "system": the platform's scheme; one that cannot tell counts as dark. An unknown name is dark.
+    Appearance::apply(QStringLiteral("system"));
+    QCOMPARE(Appearance::isDark(), QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light);
+    Appearance::apply(QStringLiteral("no-such-appearance"));
+    QVERIFY(Appearance::isDark());
+    QCOMPARE(session->terminal()->colorPalette().name, QStringLiteral("dark"));
+}
+
+void Tst_mainwindow::lookSnapshot()
+{
+    // For a look at the window as a platform draws it: SU_TEST_SNAPSHOT_DIR=<folder> writes there
+    // mainwindow-dark.png and mainwindow-light.png (a simulated MCU shell connected, a prompt and
+    // a listing with icons in the terminal), preferences-dark.png, and on macOS screen-dark.png
+    // (the screen, with the title bar). Run with the real platform plugin to see the platform.
+    const QString snapshotDir = qEnvironmentVariable("SU_TEST_SNAPSHOT_DIR");
+    if (snapshotDir.isEmpty()) {
+        QSKIP("set SU_TEST_SNAPSHOT_DIR=<folder> to write pictures of the main window there");
+    }
+    const QDir out(snapshotDir);
+    auto utf8 = [](char32_t cp) { return QString::fromUcs4(&cp, 1).toUtf8(); };
+    auto esc = [](const char* tail) { return QByteArray("\x1b") + tail; };
+    Appearance::apply(QStringLiteral("dark"));
+    MainWindow w;
+    w.resize(1100, 620);
+    w.show();
+    (void)QTest::qWaitForWindowExposed(&w, 5000);
+    Appearance::tintTitleBar(&w);
+    QVERIFY(connectCurrent(w, kMcu));
+    QTest::qWait(300);
+    w.currentSession()->terminal()->feedData(
+        "\r\nRockchip dev VM - helpers: rk-setup  rk-proxy  rk-fetch-sdk\r\n" + esc("[44;30m") + " " + utf8(0xF015) + " ~/rk " +
+        esc("[0;34;43m") + utf8(0xE0B0) + esc("[30m") + " " + utf8(0xE0A0) + " main " + esc("[0;33m") + utf8(0xE0B0) + esc("[0m") +
+        " ls\r\n" + esc("[1;34m") + utf8(0xF115) + " Desktop    " + utf8(0xF115) + " Downloads  " + esc("[0m") + utf8(0xE73C) +
+        " build.py  " + utf8(0xF489) + " flash.sh  " + utf8(0xF0219) + " notes.md\r\n" +
+        "drwxr-xr-x  - moses 2 months Documents   MMMM mmmm iiii 0O 1lI\r\n" + esc("[31m") + "red " + esc("[32m") + "green " +
+        esc("[33m") + "yellow " + esc("[34m") + "blue " + esc("[35m") + "magenta " + esc("[36m") + "cyan " + esc("[0m") + "plain\r\n");
+    QTest::qWait(300);
+    QVERIFY(w.grab().save(out.filePath(QStringLiteral("mainwindow-dark.png"))));
+    if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
+        // The window as it is on the screen, with its title bar (the screen may refuse the grab).
+        w.raise();
+        w.activateWindow();
+        QTest::qWait(700);
+        const QRect frame = w.frameGeometry().adjusted(-4, -4, 4, 4);
+        const QPixmap onScreen = w.screen()->grabWindow(0, frame.x(), frame.y(), frame.width(), frame.height());
+        if (!onScreen.isNull()) {
+            onScreen.save(out.filePath(QStringLiteral("screen-dark.png")));
+        }
+#if defined(Q_OS_MACOS)
+        QProcess::execute(QStringLiteral("screencapture"), {QStringLiteral("-x"), out.filePath(QStringLiteral("screen-full-dark.png"))});
+#endif
+    }
+    {
+        PreferencesDialog preferences(&w);
+        preferences.show();
+        (void)QTest::qWaitForWindowExposed(&preferences, 5000);
+        QVERIFY(preferences.grab().save(out.filePath(QStringLiteral("preferences-dark.png"))));
+    }
+    Appearance::apply(QStringLiteral("light"));
+    Appearance::tintTitleBar(&w);
+    QTest::qWait(300);
+    QVERIFY(w.grab().save(out.filePath(QStringLiteral("mainwindow-light.png"))));
+    Appearance::apply(QStringLiteral("dark"));
 }
 
 QTEST_MAIN(Tst_mainwindow)

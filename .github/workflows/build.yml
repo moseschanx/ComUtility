@@ -445,6 +445,35 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/cu"
           ls -la out
 
+      - name: Install command (scripts/install-macos.sh) on this disk image
+        run: |
+          dmg="out/ComUtility-${{ needs.version.outputs.version }}-macos-${{ matrix.suffix }}.dmg"
+          COMUTILITY_DMG="$dmg" COMUTILITY_APP_DIR="$RUNNER_TEMP/apps" sh scripts/install-macos.sh | tee install.log
+          grep -q '^INSTALL OK$' install.log
+          grep -q "^ComUtility ${{ needs.version.outputs.version }} is in " install.log
+          test -x "$RUNNER_TEMP/apps/ComUtility.app/Contents/MacOS/su-fw"
+
+      - name: Pictures of the window and the terminal (for a look, never fails the job)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p look
+          # the terminal with this Mac's fonts (no window needed)
+          SU_TEST_SNAPSHOT_DIR="$PWD/look" QT_QPA_PLATFORM=offscreen build/tests/tst_terminalwidget iconGlyphsUseTheBundledFont || true
+          # the main window in the macOS style (the runner has a desktop session)
+          SU_TEST_SNAPSHOT_DIR="$PWD/look" QT_QPA_PLATFORM=cocoa build/tests/tst_mainwindow lookSnapshot || true
+          ls -la look
+
+      - name: Upload the pictures
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-macos-${{ matrix.suffix }}
+          path: look/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload macOS package
         uses: actions/upload-artifact@v4
         with:
@@ -506,7 +535,7 @@ jobs:
             echo
             echo "Built with Qt ${QT_VERSION}. Windows: MSVC 2022, requires the Visual C++ 2022 runtime (\`vc_redist.x64.exe\` is included)."
             echo
-            echo "macOS: open the disk image and drag ComUtility to Applications. The app is not notarized by Apple, so the first start is refused once: open System Settings > Privacy & Security and choose **Open Anyway**. The command-line tool is \`/Applications/ComUtility.app/Contents/MacOS/su-fw\`. The Rockchip flashing tools are not included on macOS (Rockchip ships them for Windows and Linux only); adb is taken from PATH or set in Preferences."
+            echo "macOS: install or update with one line in Terminal, which also skips Apple's \"could not verify\" refusal: \`curl -fsSL https://raw.githubusercontent.com/moseschanx/ComUtility/main/scripts/install-macos.sh | sh\`. By hand: open the disk image and drag ComUtility to Applications; the app is not notarized by Apple, so the first start of such a copy is refused once: open System Settings > Privacy & Security and choose **Open Anyway**. The command-line tool is \`/Applications/ComUtility.app/Contents/MacOS/su-fw\`. The Rockchip flashing tools are not included on macOS (Rockchip ships them for Windows and Linux only); adb is taken from PATH or set in Preferences."
           } > release/RELEASE_NOTES.md
           cat release/RELEASE_NOTES.md
           ls -la release

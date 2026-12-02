@@ -14,6 +14,7 @@ namespace {
 
 // Key names (kept in one place for reference / migration).
 constexpr auto kLanguage = "general/language";
+constexpr auto kAppearance = "general/appearance";
 constexpr auto kTerminalFont = "terminal/font";
 constexpr auto kTheme = "terminal/theme";
 constexpr auto kScrollback = "terminal/scrollback";
@@ -127,6 +128,11 @@ QFont AppSettings::defaultTerminalFont()
 {
 #if defined(Q_OS_WIN)
     QFont font(QStringLiteral("Consolas"), 10);
+#elif defined(Q_OS_MACOS)
+    // A point is one pixel on macOS (4/3 pixel on Windows): 13 pt is the size 10 pt has on Windows.
+    // Menlo's advance at 13 pt is 7.83 px, so the 8 px cell adds next to no letter spacing; at
+    // 10 pt it was 6.02 px in a 7 px cell, which spread the letters apart.
+    QFont font(QStringLiteral("Menlo"), 13);
 #else
     QFont font(QStringLiteral("Monospace"), 10);
 #endif
@@ -165,6 +171,17 @@ void AppSettings::setLanguage(const QString& code)
     SU_WRITE_SETTING(kLanguage, code);
 }
 
+QString AppSettings::appearance() const
+{
+    const QString name = readValue(kAppearance).toString().trimmed().toLower();
+    return (name == QLatin1String("light") || name == QLatin1String("system")) ? name : QStringLiteral("dark");
+}
+
+void AppSettings::setAppearance(const QString& name)
+{
+    SU_WRITE_SETTING(kAppearance, name);
+}
+
 // ---- Terminal appearance ---------------------------------------------------------------
 
 QFont AppSettings::terminalFont() const
@@ -192,7 +209,13 @@ void AppSettings::setTerminalFont(const QFont& font)
 QString AppSettings::themeName() const
 {
     const QString name = readValue(kTheme).toString().trimmed();
-    return name.isEmpty() ? QStringLiteral("dark") : name;
+    // Before the appearance setting existed "dark" was the default and was written by every
+    // Preferences save. Read it as "auto" until an appearance has been stored (the result is the
+    // same in the default dark appearance), so that Light also turns the terminal light.
+    if (name.isEmpty() || (name == QLatin1String("dark") && !QSettings().contains(QLatin1String(kAppearance)))) {
+        return QStringLiteral("auto");
+    }
+    return name;
 }
 
 void AppSettings::setThemeName(const QString& name)

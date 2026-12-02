@@ -8,6 +8,7 @@
 #include "Version.h"
 #include "app/Logging.h"
 #include "core/SerialConnection.h"
+#include "ui/Appearance.h"
 #include "ui/ConnectionBar.h"
 #include "ui/MainWindow.h"
 #include "ui/SessionWidget.h"
@@ -89,6 +90,8 @@ int main(int argc, char* argv[])
     // "... - ComUtility". MainWindow::updateWindowTitle() owns the title format.
     QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/comutility.png")));
+    // Dark (default), light or the system's, the same look on every platform; before any window.
+    Appearance::install();
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
@@ -173,5 +176,8 @@ int main(int argc, char* argv[])
     }
 
     window.show();
+    Appearance::tintTitleBar(&window);   // macOS: the title bar in the window colour
+    QObject::connect(Appearance::notifier(), &Appearance::Notifier::changed, &window,
+                     [&window] { Appearance::tintTitleBar(&window); });
     return QApplication::exec();
 }

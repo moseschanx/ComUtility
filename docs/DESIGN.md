@@ -170,7 +170,8 @@ shared file holds). Nothing else in the file is touched.
 
 115200 8N1, no flow, DTR/RTS asserted; Enter → CR; Backspace → DEL (0x7F); UTF-8;
 implicit CR on LF **on**; local echo off; auto-reconnect on (1000 ms); scrollback 10 000;
-theme `dark`; font Consolas 10 (Windows) / Monospace 10; pause output while selecting **on**;
+appearance `dark` (`light`, `system`; `src/ui/Appearance.h`: Fusion style with one dark and one light palette on
+every platform); terminal theme `auto` (follows the appearance); font Consolas 10 (Windows) / Menlo 13 (macOS) / Monospace 10; pause output while selecting **on**;
 right click pastes (cmd.exe style) **on**;
 log dir `<Documents>/ComUtility/SerialLogs`; log format `text`, include TX; confirm close when
 connected; restore last ports.

@@ -188,7 +188,7 @@ void SystemLogViewer::setupUi()
     }
     m_textEdit->setFont(font);
     m_textEdit->setStyleSheet(QStringLiteral("QTextEdit {"
-                                             "   background-color: #1e1e1e;"
+                                             "   background-color: #0c0c0c;"
                                              "   color: #d4d4d4;"
                                              "   border: 1px solid #3c3c3c;"
                                              "}"));

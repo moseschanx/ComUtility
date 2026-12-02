@@ -360,6 +360,7 @@ private slots:
     void preferencesApplyWritesEveryControl();
     void preferencesOkAcceptsAndWrites();
     void preferencesCancelDiscards();
+    void preferencesAppearance();
     void preferencesRestoreDefaultsTerminal();
     void preferencesRestoreDefaultsInput();
     void preferencesRestoreDefaultsConnection();
@@ -471,7 +472,7 @@ void Tst_dialogs::setNonDefaultSettings()
 {
     AppSettings& s = AppSettings::instance();
     s.setTerminalFont(QFont(QStringLiteral("Courier New"), 14));
-    s.setThemeName(TerminalTheme::names().at(1));
+    s.setThemeName(TerminalTheme::names().at(2));
     s.setScrollbackLines(5000);
     s.setCursorBlink(false);
     s.setBellEnabled(false);
@@ -520,9 +521,9 @@ QString Tst_dialogs::tempPath(const QString& name) const
 
 void Tst_dialogs::preferencesLoadsFromSettings()
 {
-    QVERIFY(TerminalTheme::names().size() >= 2);
+    QVERIFY(TerminalTheme::names().size() >= 3);   // "auto", "dark", "light", ...
     setNonDefaultSettings();
-    const QString theme = TerminalTheme::names().at(1);
+    const QString theme = TerminalTheme::names().at(2);
 
     PreferencesDialog dialog;
     QVERIFY(expose(&dialog));
@@ -781,6 +782,45 @@ void Tst_dialogs::preferencesCancelDiscards()
     QVERIFY(AppSettings::instance().confirmCloseWhenConnected());
 }
 
+void Tst_dialogs::preferencesAppearance()
+{
+    AppSettings& s = AppSettings::instance();
+    QCOMPARE(s.appearance(), QStringLiteral("dark"));   // the default
+    QCOMPARE(s.themeName(), QStringLiteral("auto"));    // the terminal follows the appearance
+    // Written by a version before the appearance setting, where "dark" was the default theme and
+    // every Preferences save stored it: still read as "follow the appearance".
+    s.setThemeName(QStringLiteral("dark"));
+    QCOMPARE(s.themeName(), QStringLiteral("auto"));
+
+    PreferencesDialog dialog;
+    QVERIFY(expose(&dialog));
+    const PrefControls c = controlsOf(dialog);
+    QVERIFY(c.complete());
+    auto* appearance = child<QComboBox>(&dialog, "appearanceCombo");
+    QVERIFY(appearance);
+    QVERIFY(c.tabs->widget(PageTerminal)->isAncestorOf(appearance));
+    QCOMPARE(appearance->count(), 3);
+    QCOMPARE(appearance->itemText(0), QStringLiteral("Dark"));
+    QCOMPARE(appearance->itemText(1), QStringLiteral("Light"));
+    QCOMPARE(appearance->itemText(2), QStringLiteral("Follow system"));
+    QCOMPARE(appearance->currentData().toString(), QStringLiteral("dark"));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("auto"));
+    QCOMPARE(c.theme->currentText(), QStringLiteral("Follow appearance"));
+
+    QVERIFY(selectData(appearance, QStringLiteral("system")));
+    QVERIFY(selectData(c.theme, QStringLiteral("dark")));
+    QCOMPARE(s.appearance(), QStringLiteral("dark"));   // nothing is written before Apply
+    c.buttons->button(QDialogButtonBox::Apply)->click();
+    QCOMPARE(s.appearance(), QStringLiteral("system"));
+    QCOMPARE(s.themeName(), QStringLiteral("dark"));    // chosen by name with an appearance stored: kept
+
+    QVERIFY(selectData(appearance, QStringLiteral("light")));
+    c.buttons->button(QDialogButtonBox::Apply)->click();
+    QCOMPARE(s.appearance(), QStringLiteral("light"));
+    s.setAppearance(QStringLiteral("no-such-appearance"));
+    QCOMPARE(s.appearance(), QStringLiteral("dark"));
+}
+
 void Tst_dialogs::preferencesRestoreDefaultsTerminal()
 {
     setNonDefaultSettings();
@@ -792,8 +832,9 @@ void Tst_dialogs::preferencesRestoreDefaultsTerminal()
     c.tabs->setCurrentIndex(PageTerminal);
     c.buttons->button(QDialogButtonBox::RestoreDefaults)->click();
 
-    QCOMPARE(c.fontPreview->text(), defaultFontFamily() + QStringLiteral(" 10"));
-    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("dark"));
+    QCOMPARE(c.fontPreview->text(), defaultFontFamily() + QStringLiteral(" %1").arg(AppSettings::defaultTerminalFont().pointSize()));
+    QCOMPARE(c.theme->currentData().toString(), QStringLiteral("auto"));
+    QCOMPARE(child<QComboBox>(&dialog, "appearanceCombo")->currentData().toString(), QStringLiteral("dark"));
     QCOMPARE(c.scrollback->value(), 10000);
     QVERIFY(c.cursorBlink->isChecked());
     QVERIFY(c.bell->isChecked());
@@ -805,17 +846,18 @@ void Tst_dialogs::preferencesRestoreDefaultsTerminal()
     QCOMPARE(c.enterSends->currentData().toInt(), static_cast<int>(LineEnding::Mode::LF));
     QVERIFY(!c.autoReconnect->isChecked());
     QCOMPARE(AppSettings::instance().scrollbackLines(), 5000);
-    QCOMPARE(AppSettings::instance().themeName(), TerminalTheme::names().at(1));
+    QCOMPARE(AppSettings::instance().themeName(), TerminalTheme::names().at(2));
     QVERIFY(!AppSettings::instance().pauseWhileSelecting());
     QVERIFY(!AppSettings::instance().rightClickPastes());
 
     c.buttons->button(QDialogButtonBox::Apply)->click();
     QCOMPARE(AppSettings::instance().scrollbackLines(), 10000);
-    QCOMPARE(AppSettings::instance().themeName(), QStringLiteral("dark"));
+    QCOMPARE(AppSettings::instance().themeName(), QStringLiteral("auto"));
+    QCOMPARE(AppSettings::instance().appearance(), QStringLiteral("dark"));
     QVERIFY(AppSettings::instance().pauseWhileSelecting());
     QVERIFY(AppSettings::instance().rightClickPastes());
     QCOMPARE(AppSettings::instance().terminalFont().family(), defaultFontFamily());
-    QCOMPARE(AppSettings::instance().terminalFont().pointSize(), 10);
+    QCOMPARE(AppSettings::instance().terminalFont().pointSize(), AppSettings::defaultTerminalFont().pointSize());
     // The Input page was not reset.
     QCOMPARE(static_cast<int>(AppSettings::instance().enterSends()), static_cast<int>(LineEnding::Mode::LF));
 }

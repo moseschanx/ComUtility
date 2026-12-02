@@ -36,6 +36,7 @@ public:
     explicit HexDumpView(QWidget* parent = nullptr);
 
     int bytesPerLine() const;
+    void setColors(const QColor& background, const QColor& foreground);   ///< the terminal theme's; default: dark
     void setBytesPerLine(int n);        ///< 8, 16 or 32
     bool showTimestamps() const;
     void setShowTimestamps(bool on);

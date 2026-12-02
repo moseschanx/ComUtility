@@ -49,6 +49,7 @@
 #include "terminal/TerminalWidget.h"
 #include "ui/CommandInput.h"
 #include "ui/FirmwareTab.h"
+#include "ui/GlyphIcon.h"
 #include "ui/HexDumpView.h"
 #include "ui/QuickCommandBar.h"
 #include "ui/SessionWidget.h"
@@ -193,6 +194,34 @@ MainWindow::MainWindow(QWidget* parent)
     setActionIcon(ui->actionQuit, "application-exit", QStyle::SP_DialogCloseButton, s);
     setActionIcon(ui->actionAbout, "help-about", QStyle::SP_MessageBoxInformation, s);
     setActionIcon(ui->actionSystemLog, "utilities-terminal", QStyle::SP_MessageBoxWarning, s);
+    {
+        // The toolbar: one-colour icons from the terminal's icon font, in the palette's text
+        // colour (ui/GlyphIcon.h), so they are one set and readable in the dark and the light
+        // appearance. The styles' standard icons are not a set (a page, a green tick, a red
+        // cross, ...) and the two SVG icons are dark, lost on a dark toolbar.
+        const std::pair<QAction*, char32_t> toolbarGlyphs[] = {
+            {ui->actionNewSession, 0xF075C},     // tab with a plus
+            {ui->actionNewSshSession, 0xF018D},  // console
+            {ui->actionFirmwareUpdate, 0xF061A}, // chip
+            {ui->actionConnect, 0xF06A5},        // power plug
+            {ui->actionDisconnect, 0xF06A6},     // power plug, struck through
+            {ui->actionClear, 0xF00E2},          // broom
+            {ui->actionSendFile, 0xF022A},       // file with an arrow
+            {ui->actionUploadFile, 0xF0552},     // upload
+            {ui->actionDownloadFile, 0xF01DA},   // download
+            {ui->actionHexView, 0xF12A7},        // hexadecimal
+            {ui->actionStartLogging, 0xF044A},   // record
+            {ui->actionStopLogging, 0xF04DB},    // stop
+            {ui->actionQuickCommands, 0xF140B},  // lightning bolt
+            {ui->actionPreferences, 0xF0493},    // cog
+        };
+        for (const auto& [toolbarAction, codePoint] : toolbarGlyphs) {
+            const QIcon icon = GlyphIcon::make(codePoint);
+            if (!icon.isNull()) {
+                toolbarAction->setIcon(icon);
+            }
+        }
+    }
 
     setupStatusBar();
     setupSystemLogDock();

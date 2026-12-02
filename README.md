@@ -13,8 +13,28 @@ The terminal itself contains **no device-specific protocol logic**: it is a gene
 speaks bytes. The one device-specific part is the **Firmware tab** (v0.5), a separate tab that
 flashes the Node board (Rockchip RV1106 SoC + TI CC1310 RF MCU) over its USB-C cable.
 
+## Install on a Mac
+
+One line in Terminal installs the latest release into `/Applications` (or updates it), for Apple
+Silicon and Intel, macOS 12 or later:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/moseschanx/ComUtility/main/scripts/install-macos.sh | sh
+```
+
+It downloads the disk image for the Mac's processor, checks it against the release's checksums,
+replaces the app (a running ComUtility is asked to quit) and ends with `INSTALL OK`. The app is
+signed ad hoc, not notarized by Apple, so a copy downloaded in a browser is refused at its first
+start ("Apple could not verify ..."; System Settings > Privacy & Security > Open Anyway lets it
+through). A copy installed by this command starts without that step, because it does not carry the
+download flag macOS puts on files from a browser.
+
 ## Features
 
+- **Dark, light or the system's** - one appearance setting (Preferences > Terminal) colours the
+  whole window the same way on Windows, macOS and Linux: Dark (the default, near black), Light, or
+  Follow system. The terminal's colour theme follows it unless a theme is chosen by name
+  (Solarized Dark, Matrix).
 - **Prompt and file icons** - the icons of powerlevel10k, starship, `eza` and other tools that expect
   a Nerd Font are drawn by a built-in icon font, whatever terminal font is chosen; coloured prompt
   segments join without gaps. Nothing to install.

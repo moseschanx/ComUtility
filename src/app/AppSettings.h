@@ -51,11 +51,13 @@ public:
     // ---- General --------------------------------------------------------------------
     QString language() const;                 ///< "en_US" | "zh_CN"; default: derived from QLocale::system()
     void setLanguage(const QString& code);
+    QString appearance() const;               ///< "dark" (default) | "light" | "system"; see ui/Appearance.h
+    void setAppearance(const QString& name);
 
     // ---- Terminal appearance --------------------------------------------------------
     QFont terminalFont() const;               ///< default: defaultTerminalFont()
     void setTerminalFont(const QFont& font);
-    QString themeName() const;                ///< TerminalTheme name; default "dark"
+    QString themeName() const;                ///< TerminalTheme name; default "auto" (follows the appearance)
     void setThemeName(const QString& name);
     int scrollbackLines() const;              ///< default 10000, clamp 100..1000000
     void setScrollbackLines(int lines);
@@ -215,7 +217,7 @@ public:
 
     /// Font used when terminal/font is absent: "Consolas" 10pt on Windows, "Monospace" 10pt
     /// elsewhere (style hint Monospace, fixed pitch).
-    static QFont defaultTerminalFont();
+    static QFont defaultTerminalFont();   ///< Consolas 10 (Windows), Menlo 13 (macOS), Monospace 10 (others)
     /// Directory used when logging/directory is absent: <Documents>/ComUtility/SerialLogs, or
     /// <home>/ComUtility/SerialLogs when QStandardPaths reports no Documents location. Forward slashes.
     static QString defaultLogDirectory();

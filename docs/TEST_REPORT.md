@@ -448,6 +448,18 @@ is in RV1106G2_FACTS.md section 2 and in the profiles report: `su-fw status --js
 then `--partitions userdata`, then `boot` with the running build; never a loader partition until the
 MASKROM entry is known.
 
+## 20. v0.9.2 — appearance (dark / light / the system's), macOS look and install command (2026-12-02)
+
+| Check | Result |
+| --- | --- |
+| Windows MSVC Release, warnings as errors, `ctest -j 4` (this PC) | 33 / 33 suites passed (131 s) |
+| New case `tst_mainwindow::appearanceSwitch` | Light: Fusion style, light window, dark text, dark toolbar icons, terminal theme "auto" becomes Light in the shown and in a hidden tab, hex view takes the terminal's background; Dark: window lightness below 30 of 255, terminal background #0C0C0C, light toolbar icons; a theme chosen by name (Matrix) stays in both; "system" follows the platform's scheme; an unknown name counts as dark |
+| New case `tst_dialogs::preferencesAppearance` | Preferences > Terminal has Appearance (Dark, Light, Follow system) above the colour theme; nothing is stored before Apply; a theme "dark" stored by an earlier version reads as "auto" until an appearance is stored |
+| New case `tst_mainwindow::glyphToolbarIcons` | an icon made from the icon font has ink in the normal and the disabled state, a code point the font lacks gives no icon, all 14 toolbar actions have one |
+| Rendered look (this PC, `SU_TEST_SNAPSHOT_DIR`, `tst_mainwindow lookSnapshot`) | offscreen and in a real window on Windows 10: dark main window (bars near black, terminal black, black title bar), light main window, Preferences in dark; icons, prompt segments and text as in v0.9.1 |
+| `tst_sshsession` | ended once with exit code 0xC0000374 after `sessionRestoreAfterClose()` in a full run before the appearance work; four runs alone and the two full runs after it passed. Not explained |
+| Not checked on this PC | macOS and Linux rendering, the macOS title bar colour, `scripts/install-macos.sh` (CI runs the script on both macOS disk images and uploads the pictures as artifacts `look-macos-arm64` / `look-macos-x64`) |
+
 ## 19. v0.9.1 — prompt and file icons in the terminal (2026-12-02)
 
 | Check | Result |

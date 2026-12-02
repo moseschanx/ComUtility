@@ -120,9 +120,9 @@ Terminal::Palette defaultPalette()
         p.ansi[i] = QColor(QLatin1StringView(ansi[i]));
     }
     p.foreground = QColor(0xD4, 0xD4, 0xD4);
-    p.background = QColor(0x1E, 0x1E, 0x1E);
+    p.background = QColor(0x0C, 0x0C, 0x0C);
     p.cursor = QColor(0xD4, 0xD4, 0xD4);
-    p.cursorText = QColor(0x1E, 0x1E, 0x1E);
+    p.cursorText = QColor(0x0C, 0x0C, 0x0C);
     p.selection = QColor(0x26, 0x4F, 0x78);
     p.selectionText = QColor(0xFF, 0xFF, 0xFF);
     return p;

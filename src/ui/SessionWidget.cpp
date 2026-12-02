@@ -1,5 +1,7 @@
 #include "ui/SessionWidget.h"
 
+#include "ui/Appearance.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -243,6 +245,8 @@ void SessionWidget::init(SshProfileStore* profiles)
 
     // ---- Preferences ----------------------------------------------------------------------
     connect(&AppSettings::instance(), &AppSettings::changed, this, [this](const QString&) { applyPreferences(); });
+    // The theme "auto" follows the application's appearance (dark / light / the system's).
+    connect(Appearance::notifier(), &Appearance::Notifier::changed, this, [this] { applyPreferences(); });
 
     onConnectionStateChanged(m_transport->state());
     applyPreferences();
@@ -530,7 +534,9 @@ void SessionWidget::applyPreferences()
         m_hexView->setFont(font);
         m_appliedFont = font;
     }
-    m_terminal->setColorPalette(TerminalTheme::palette(s.themeName()));
+    const Terminal::Palette colors = TerminalTheme::palette(Appearance::terminalTheme(s.themeName()));
+    m_terminal->setColorPalette(colors);
+    m_hexView->setColors(colors.background, colors.foreground);
     m_terminal->setScrollbackMax(s.scrollbackLines());
     m_terminal->setCursorBlink(s.cursorBlink());
     m_terminal->setBellEnabled(s.bellEnabled());

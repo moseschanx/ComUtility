@@ -8,7 +8,9 @@
 /**
  * Built-in colour themes for the terminal.
  *
- *  "dark"  (default) - VS Code "Dark+"-like: background #1E1E1E, foreground #D4D4D4,
+ *  "auto"  (default) - no colours of its own: the application resolves it to "dark" or "light"
+ *                      with the appearance in effect (ui/Appearance.h); palette("auto") is dark()
+ *  "dark"            - near black: background #0C0C0C, foreground #D4D4D4,
  *                      ANSI: black #000000, red #CD3131, green #0DBC79, yellow #E5E510,
  *                      blue #2472C8, magenta #BC3FBC, cyan #11A8CD, white #E5E5E5,
  *                      bright: #666666 #F14C4C #23D18B #F5F543 #3B8EEA #D670D6 #29B8DB #FFFFFF

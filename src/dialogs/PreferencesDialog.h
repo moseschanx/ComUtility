@@ -11,6 +11,7 @@ namespace Ui { class PreferencesDialog; }
 QT_END_NAMESPACE
 
 class QAbstractButton;
+class QComboBox;
 
 /// One configurable MainWindow action, as listed by MainWindow::shortcutEntries() for the
 /// Keyboard page: the QAction's objectName (the AppSettings::shortcut() key), a title such as
@@ -35,6 +36,8 @@ struct ShortcutEntry
  *
  * Pages / controls (objectNames in PreferencesDialog.ui):
  *  Terminal:   fontButton (opens QFontDialog, monospace-only filter) + fontPreviewLabel,
+ *              appearanceCombo (created in code above themeCombo: Appearance::names() - Dark,
+ *              Light, Follow system; the colours of the whole application),
  *              themeCombo (TerminalTheme::names() with displayName; a stored name not in the
  *              list is appended so it round-trips), scrollbackSpin (100..1000000),
  *              cursorBlinkCheck, bellCheck, implicitCrCheck, pauseWhileSelectingCheck
@@ -164,6 +167,7 @@ private:
 
     Ui::PreferencesDialog* ui;
     QFont m_font;
+    QComboBox* m_appearanceCombo = nullptr;   ///< Terminal page, above the colour theme
     QList<ShortcutEntry> m_shortcutEntries;
     QList<QKeySequence> m_shortcutValues;   ///< one per entry: the value being edited
     QList<ShortcutEntry> m_fixedShortcuts;  ///< setFixedShortcuts(): always active, checked for conflicts
