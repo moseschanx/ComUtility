@@ -714,7 +714,11 @@ void SshWorker::requestRemoteHome()
 {
     const quint64 gen = m_generation;
     if (!m_live || !m_live->shellOpen) {
-        emit errorOccurred(gen, tr("Not connected"));
+        // The link went down between the request (queued by the session right after the connect)
+        // and now. Not an error of its own: the loss is reported by its own signals, and an
+        // errorOccurred("Not connected") here replaced the status bar's "Connection to ... lost -
+        // reconnecting" on a machine fast enough to lose the link first.
+        qCDebug(lcSsh) << "remote home not asked: the link is down";
         emit remoteHomeReceived(gen, QString());
         return;
     }
