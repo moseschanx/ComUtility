@@ -138,6 +138,11 @@ public:
     QString lastExecCommand() const;
     void dropAllClients();
     void setAcceptConnections(bool accept);
+    /// A slow link: the SFTP server holds every read reply (64 KiB of a download) back for `ms`
+    /// milliseconds, so a transfer over loopback lasts at least size / 64 KiB * ms however fast
+    /// the machine is (cancel-half-way tests). 0 = no delay (default); may be changed at any
+    /// time, running transfers included.
+    void setSftpReadDelayMs(int ms);
 
     /// Generate an ed25519 key pair; returns false on failure. `publicKeyLine` gets "<type> <base64>".
     static bool generateClientKeyPair(const QString& privateKeyPath, QString* publicKeyLine,

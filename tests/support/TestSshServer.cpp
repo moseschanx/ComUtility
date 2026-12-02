@@ -16,6 +16,7 @@
 #include <QTcpServer>
 #include <QThread>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
@@ -393,6 +394,7 @@ struct ServerCore
     TestSshServer::Options options;
     bool running = false;
     bool acceptConnections = true;
+    std::atomic<int> sftpReadDelayMs{0};        ///< setSftpReadDelayMs(); read by the client threads
     quint16 port = 0;
     quint16 lastPort = 0;
 
@@ -875,6 +877,7 @@ int ClientSession::cbSubsystem(ssh_session, ssh_channel, const char* subsystem, 
     }
     c->mode = ChannelMode::Sftp;
     c->sftp = std::make_unique<TestSftpHandler>(root);
+    c->sftp->setReadDelaySource(&c->client->m_core->sftpReadDelayMs);   // the core outlives its clients
     emit c->client->m_q->sftpRequested();
     return 0;
 }
@@ -1984,6 +1987,11 @@ void TestSshServer::setAcceptConnections(bool accept)
     }
     d->acceptConnections = accept;
     qCInfo(lcSsh) << "TestSshServer:" << (accept ? "accepting connections again" : "refusing connections");
+}
+
+void TestSshServer::setSftpReadDelayMs(int ms)
+{
+    d->sftpReadDelayMs.store(std::max(0, ms), std::memory_order_relaxed);
 }
 
 bool TestSshServer::generateClientKeyPair(const QString& privateKeyPath, QString* publicKeyLine,

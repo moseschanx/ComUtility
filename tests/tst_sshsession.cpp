@@ -1442,9 +1442,14 @@ void Tst_sshsession::transferDialogEdgeCases()
             cancel->click();
         }
     });
+    // A slow link while this runs (256 reads x 5 ms: the download cannot end in under 1.2 s).
+    // Over plain loopback a fast machine (the Apple Silicon CI runner) had all 16 MiB before the
+    // queued cancel reached the worker, and the transfer ended as a success.
+    server->setSftpReadDelayMs(5);
     start->click();
     QVERIFY(cancel->isEnabled());
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 4, kTransferTimeoutMs);
+    server->setSftpReadDelayMs(0);
     QObject::disconnect(conn, &SshConnection::transferProgress, &hook, nullptr);
     QVERIFY(cancelled);
     QVERIFY(!finished.at(3).at(0).toBool());

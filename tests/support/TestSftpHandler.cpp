@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
+#include <QThread>
 #include <QtEndian>
 
 #include <algorithm>
@@ -657,6 +658,12 @@ void TestSftpHandler::handleRead(quint32 id, const QByteArray& payload, QByteArr
     if (data.isEmpty()) {
         replyStatus(out, id, kFxEof, QStringLiteral("End of file"));
         return;
+    }
+    if (m_readDelayMs) {
+        const int delayMs = m_readDelayMs->load(std::memory_order_relaxed);
+        if (delayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(delayMs));   // setReadDelaySource(): a slow link
+        }
     }
     QByteArray body;
     putU32(body, id);

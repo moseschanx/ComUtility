@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QFileInfoList>
 #include <QString>
+#include <atomic>
 #include <memory>
 #include <unordered_map>
 
@@ -49,6 +50,11 @@ public:
     /// Resolve a client path as described in the class comment.
     QString resolvePath(const QString& path) const;
 
+    /// A slow link for the tests: every READ that returns data first sleeps *delayMs milliseconds
+    /// on the calling thread (read again per request, so it can change while a transfer runs);
+    /// nullptr or a value <= 0 = no delay. The pointee must outlive the handler.
+    void setReadDelaySource(const std::atomic<int>* delayMs) { m_readDelayMs = delayMs; }
+
 private:
     struct Handle
     {
@@ -86,4 +92,5 @@ private:
     quint32 m_nextHandle = 1;
     int m_handledRequests = 0;
     bool m_initialised = false;
+    const std::atomic<int>* m_readDelayMs = nullptr;
 };
