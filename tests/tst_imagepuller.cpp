@@ -812,6 +812,10 @@ void Tst_imagepuller::cancelMidTransfer()
             m_puller->cancel();   // a second cancel changes nothing
         }
     });
+    // A slow link while the download is cut short (256 reads x 5 ms: it cannot end in under 1.2 s).
+    // Over plain loopback a fast machine (a macOS CI runner) had all 16 MiB before the queued
+    // cancel reached the worker, and the transfer ended as a success.
+    m_server->setSftpReadDelayMs(5);
     QVERIFY(m_puller->start());
     QTRY_COMPARE_WITH_TIMEOUT(s.finished.count(), 1, kTimeoutMs);
     QVERIFY(cancelled);
@@ -883,6 +887,7 @@ void Tst_imagepuller::cancelBeforeTransfer()
     QObject::disconnect(onInfo);
 
     // And the puller is reusable.
+    m_server->setSftpReadDelayMs(0);
     PULL(s);
     QVERIFY2(s.ok(2), qPrintable(s.message(2)));
     QCOMPARE(started.count(), 1);
@@ -896,6 +901,10 @@ void Tst_imagepuller::destroyWhileRunning()
     QSignalSpy started(m_conn.get(), &SshConnection::transferStarted);
     QSignalSpy finished(m_conn.get(), &SshConnection::transferFinished);
     QSignalSpy pullerFinished(m_puller.get(), &ImagePuller::finished);
+    // A slow link while the download is cut short (256 reads x 5 ms: it cannot end in under 1.2 s).
+    // Over plain loopback a fast machine (a macOS CI runner) had all 16 MiB before the queued
+    // cancel reached the worker, and the transfer ended as a success.
+    m_server->setSftpReadDelayMs(5);
     QVERIFY(m_puller->start());
     QTRY_COMPARE_WITH_TIMEOUT(started.count(), 1, kTimeoutMs);
     m_puller.reset();   // the owner goes away in the middle of a download
@@ -922,6 +931,10 @@ void Tst_imagepuller::connectionDropped()
             m_server->dropAllClients();   // a network cut in the middle of the download
         }
     });
+    // A slow link while the download is cut short (256 reads x 5 ms: it cannot end in under 1.2 s).
+    // Over plain loopback a fast machine (a macOS CI runner) had all 16 MiB before the queued
+    // cancel reached the worker, and the transfer ended as a success.
+    m_server->setSftpReadDelayMs(5);
     QVERIFY(m_puller->start());
     QTRY_COMPARE_WITH_TIMEOUT(s.finished.count(), 1, kTimeoutMs);
     QVERIFY(dropped);
